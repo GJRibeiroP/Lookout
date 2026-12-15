@@ -1,14 +1,12 @@
 <div align="center">
 
 # 📹🤖 Lookout
+
 <div align="center">
 
 ### 🚧 Work in Progress 🚧
 
 This repository is under active development. New features, improvements, and bug fixes are being added regularly.
-
-![Progress](https://img.shields.io/badge/Progress-40%25-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.1.0--alpha-blue?style=flat-square)
 
 </div>
 
