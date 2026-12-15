@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-MotionEye Telegram Sentinel - Bot de controle remoto, telemetria e automação de iluminação.
-Zero dependências externas (utiliza apenas a biblioteca padrão do Python 3).
+Lookout - Self-hosted surveillance, telemetry, and smart lighting Telegram bot.
+Zero external dependencies (Python 3 standard library only).
+Supports Portuguese ("pt") and English ("en").
 """
 import json
 import os
@@ -12,7 +13,9 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
-# ================= CONFIGURAÇÕES =================
+# ================= CONFIGURATION / CONFIGURAÇÕES =================
+LANG_CODE = os.getenv("BOT_LANG", "pt").lower()  # "pt" or "en"
+
 TOKEN = os.getenv("BOT_TOKEN", "SEU_BOT_TOKEN_AQUI")
 ALLOWED_CHAT = int(os.getenv("ALLOWED_CHAT_ID", "123456789"))
 
@@ -21,14 +24,137 @@ CAM_DIR = os.getenv("MOTIONEYE_MEDIA_DIR", "/mnt/Storage/Cameras")
 CONTAINER_NAME = os.getenv("MOTIONEYE_CONTAINER", "motioneye")
 STREAM_PORT = os.getenv("MOTIONEYE_STREAM_PORT", "8081")
 
-# Webhooks IoT (Voice Monkey / Alexa / Home Assistant)
+# IoT Webhooks (Voice Monkey / Alexa / Home Assistant)
 WEBHOOK_ON = os.getenv("WEBHOOK_LIGHT_ON", "https://api-v3.voicemonkey.io/trigger?token=SEU_TOKEN&device=luz-on")
 WEBHOOK_OFF = os.getenv("WEBHOOK_LIGHT_OFF", "https://api-v3.voicemonkey.io/trigger?token=SEU_TOKEN&device=luz-off")
 
-# Fuso horário (Padrão: Brasília UTC-3)
-TZ_LOCAL = timezone(timedelta(hours=-3))
-# =================================================
+# Timezone offset in hours (Default: -3 for Brasília)
+TZ_OFFSET = int(os.getenv("TZ_OFFSET_HOURS", "-3"))
+TZ_LOCAL = timezone(timedelta(hours=TZ_OFFSET))
+# =================================================================
 
+STRINGS = {
+    "pt": {
+        "btn_flash": "💡📸 Flash (Luz + Foto)",
+        "btn_light_on": "💡 Ligar Luz",
+        "btn_light_off": "🌑 Apagar Luz",
+        "btn_snap": "📸 Tirar foto agora",
+        "btn_mute15": "🔕 Pausar 15 min",
+        "btn_disarm": "🏠 Modo Em Casa (Desarmar)",
+        "btn_arm": "🛡️ Fora de Casa (Armar)",
+        "btn_summary": "📊 Resumo do dia",
+        "btn_status": "📈 Status da Câmera & RAM",
+        "light_on_ok": "💡 <b>Luz ligada!</b>",
+        "light_off_ok": "🌑 <b>Luz apagada!</b>",
+        "webhook_http_err": "⚠️ Erro HTTP {status} ao acionar o webhook.",
+        "webhook_conn_err": "⚠️ Falha ao conectar no webhook de iluminação: {err}",
+        "cap_flash": "💡📸 Foto com flash às {time}",
+        "cap_snap": "📸 Foto ao vivo às {time}",
+        "snap_err": "⚠️ Não consegui capturar o frame do stream na porta {port}.",
+        "none_today": "Nenhum hoje",
+        "st_armed": "🛡️ Armado (Fora de Casa)",
+        "st_disarmed": "🏠 Desarmado (Em Casa)",
+        "st_muted": "🔕 Pausado ({mins} min restantes)",
+        "status_msg": (
+            "📈 <b>Status da Câmera & Memória</b>\n\n"
+            "🎥 <b>Modo:</b> {mode}\n"
+            "🚨 <b>Movimentos hoje:</b> {movs} (último: {last})\n"
+            "📸 <b>Fotos tiradas hoje:</b> {photos_today}\n"
+            "🗂️ <b>Total de fotos salvas:</b> {photos_total} ({disk_used})\n\n"
+            "🧠 <b>RAM do MotionEye:</b> {docker_mem}\n"
+            "💻 <b>RAM Total do Servidor:</b> {used_gb:.1f} GB / {total_gb:.1f} GB ({ram_pct:.0f}%)"
+        ),
+        "date_fmt": "%d/%m/%Y",
+        "sum_none": "• Nenhum movimento detectado hoje.",
+        "sum_detail": (
+            "• <b>Movimentos detectados:</b> {count}\n"
+            "• <b>Primeiro:</b> {first} | <b>Último:</b> {last}\n"
+            "• <b>Últimos horários:</b> {recent}"
+        ),
+        "sum_msg": (
+            "📊 <b>Resumo Diário ({date})</b>\n\n"
+            "{detail}\n"
+            "• <b>Fotos tiradas hoje:</b> {photos_today}\n"
+            "• <b>Espaço total ocupado:</b> {disk_used}"
+        ),
+        "muted_msg": "🔕 Alertas pausados por 15 minutos (retornam às <b>{wake}</b>).",
+        "disarmed_msg": "🏠 <b>Modo Em Casa ativado.</b> Alertas suspensos até você armar novamente.",
+        "armed_msg": "🛡️ <b>Modo Fora de Casa ativado!</b> Vigilância ligada.",
+        "help_msg": (
+            "🤖 <b>Lookout — Painel de Comandos:</b>\n\n"
+            "💡📸 /flash — Acender luz, tirar foto e apagar\n"
+            "💡 /luz_on — Ligar luz inteligente\n"
+            "🌑 /luz_off — Apagar luz inteligente\n"
+            "📸 /foto — Tirar foto ao vivo agora\n"
+            "🔕 /pausar — Pausar alertas por 15 min\n"
+            "🏠 /desarmar — Ativar Modo Em Casa\n"
+            "🛡️ /armar — Ativar Modo Fora de Casa\n"
+            "📊 /resumo — Ver resumo de hoje\n"
+            "📈 /status — Ver movimentos, fotos e RAM"
+        ),
+    },
+    "en": {
+        "btn_flash": "💡📸 Flash (Light + Photo)",
+        "btn_light_on": "💡 Light On",
+        "btn_light_off": "🌑 Light Off",
+        "btn_snap": "📸 Take Snapshot",
+        "btn_mute15": "🔕 Mute 15 min",
+        "btn_disarm": "🏠 Home Mode (Disarm)",
+        "btn_arm": "🛡️ Away Mode (Arm)",
+        "btn_summary": "📊 Daily Summary",
+        "btn_status": "📈 Camera & RAM Status",
+        "light_on_ok": "💡 <b>Light turned on!</b>",
+        "light_off_ok": "🌑 <b>Light turned off!</b>",
+        "webhook_http_err": "⚠️ HTTP error {status} while triggering webhook.",
+        "webhook_conn_err": "⚠️ Failed to connect to lighting webhook: {err}",
+        "cap_flash": "💡📸 Flash snapshot at {time}",
+        "cap_snap": "📸 Live snapshot at {time}",
+        "snap_err": "⚠️ Could not capture frame from stream on port {port}.",
+        "none_today": "None today",
+        "st_armed": "🛡️ Armed (Away Mode)",
+        "st_disarmed": "🏠 Disarmed (Home Mode)",
+        "st_muted": "🔕 Muted ({mins} min remaining)",
+        "status_msg": (
+            "📈 <b>Camera & Memory Status</b>\n\n"
+            "🎥 <b>Mode:</b> {mode}\n"
+            "🚨 <b>Motion events today:</b> {movs} (last: {last})\n"
+            "📸 <b>Snapshots today:</b> {photos_today}\n"
+            "🗂️ <b>Total saved snapshots:</b> {photos_total} ({disk_used})\n\n"
+            "🧠 <b>MotionEye RAM:</b> {docker_mem}\n"
+            "💻 <b>Host Total RAM:</b> {used_gb:.1f} GB / {total_gb:.1f} GB ({ram_pct:.0f}%)"
+        ),
+        "date_fmt": "%Y-%m-%d",
+        "sum_none": "• No motion detected today.",
+        "sum_detail": (
+            "• <b>Motion events detected:</b> {count}\n"
+            "• <b>First:</b> {first} | <b>Last:</b> {last}\n"
+            "• <b>Recent timestamps:</b> {recent}"
+        ),
+        "sum_msg": (
+            "📊 <b>Daily Summary ({date})</b>\n\n"
+            "{detail}\n"
+            "• <b>Snapshots today:</b> {photos_today}\n"
+            "• <b>Total storage used:</b> {disk_used}"
+        ),
+        "muted_msg": "🔕 Alerts muted for 15 minutes (resuming at <b>{wake}</b>).",
+        "disarmed_msg": "🏠 <b>Home Mode enabled.</b> Alerts suspended until armed again.",
+        "armed_msg": "🛡️ <b>Away Mode enabled!</b> Surveillance active.",
+        "help_msg": (
+            "🤖 <b>Lookout — Command Panel:</b>\n\n"
+            "💡📸 /flash — Turn on light, snap photo, turn off\n"
+            "💡 /light_on — Turn on smart light\n"
+            "🌑 /light_off — Turn off smart light\n"
+            "📸 /snap — Take live snapshot now\n"
+            "🔕 /mute — Mute alerts for 15 min\n"
+            "🏠 /disarm — Enable Home Mode\n"
+            "🛡️ /arm — Enable Away Mode\n"
+            "📊 /summary — View today's summary\n"
+            "📈 /status — View motion events, photos & RAM"
+        ),
+    },
+}
+
+T = STRINGS.get(LANG_CODE, STRINGS["pt"])
 BASE_URL = f"https://api.telegram.org/bot{TOKEN}"
 STATE_DIR = os.path.join(CONFIG_DIR, "bot_state")
 os.makedirs(STATE_DIR, exist_ok=True)
@@ -55,23 +181,23 @@ def send_message(text: str, reply_markup: dict | None = None) -> None:
 def main_menu() -> dict:
     armed = not os.path.exists(os.path.join(STATE_DIR, "disarmed"))
     mode_btn = (
-        {"text": "🏠 Modo Em Casa (Desarmar)", "callback_data": "disarm"}
+        {"text": T["btn_disarm"], "callback_data": "disarm"}
         if armed
-        else {"text": "🛡️ Fora de Casa (Armar)", "callback_data": "arm"}
+        else {"text": T["btn_arm"], "callback_data": "arm"}
     )
     return {
         "inline_keyboard": [
-            [{"text": "💡📸 Flash (Luz + Foto)", "callback_data": "flash"}],
+            [{"text": T["btn_flash"], "callback_data": "flash"}],
             [
-                {"text": "💡 Ligar Luz", "callback_data": "light_on"},
-                {"text": "🌑 Apagar Luz", "callback_data": "light_off"},
+                {"text": T["btn_light_on"], "callback_data": "light_on"},
+                {"text": T["btn_light_off"], "callback_data": "light_off"},
             ],
             [
-                {"text": "📸 Tirar foto agora", "callback_data": "snap"},
-                {"text": "🔕 Pausar 15 min", "callback_data": "mute15"},
+                {"text": T["btn_snap"], "callback_data": "snap"},
+                {"text": T["btn_mute15"], "callback_data": "mute15"},
             ],
-            [mode_btn, {"text": "📊 Resumo do dia", "callback_data": "summary"}],
-            [{"text": "📈 Status da Câmera & RAM", "callback_data": "status"}],
+            [mode_btn, {"text": T["btn_summary"], "callback_data": "summary"}],
+            [{"text": T["btn_status"], "callback_data": "status"}],
         ]
     }
 
@@ -87,12 +213,12 @@ def control_light(turn_on: bool) -> None:
     try:
         status = trigger_webhook(target_url)
         if status < 300:
-            estado = "💡 <b>Luz ligada!</b>" if turn_on else "🌑 <b>Luz apagada!</b>"
-            send_message(estado, main_menu())
+            msg = T["light_on_ok"] if turn_on else T["light_off_ok"]
+            send_message(msg, main_menu())
         else:
-            send_message(f"⚠️ Erro HTTP {status} ao acionar o webhook.", main_menu())
+            send_message(T["webhook_http_err"].format(status=status), main_menu())
     except Exception as e:
-        send_message(f"⚠️ Falha ao conectar no webhook de iluminação: {e}", main_menu())
+        send_message(T["webhook_conn_err"].format(err=e), main_menu())
 
 
 def take_snapshot(use_flash: bool = False) -> None:
@@ -103,7 +229,7 @@ def take_snapshot(use_flash: bool = False) -> None:
     try:
         if use_flash:
             trigger_webhook(WEBHOOK_ON)
-            time.sleep(2.5)  # Aguarda a lâmpada acender e o sensor ajustar a exposição
+            time.sleep(2.5)
 
         cmd = (
             f"docker exec {CONTAINER_NAME} ffmpeg -y -f mjpeg -i http://127.0.0.1:{STREAM_PORT} "
@@ -119,7 +245,7 @@ def take_snapshot(use_flash: bool = False) -> None:
                 pass
 
     now_str = datetime.now(TZ_LOCAL).strftime("%H:%M:%S")
-    label = "💡📸 Foto com flash às" if use_flash else "📸 Foto ao vivo às"
+    caption = (T["cap_flash"] if use_flash else T["cap_snap"]).format(time=now_str)
 
     if os.path.exists(snap_path) and os.path.getsize(snap_path) > 1000:
         subprocess.run(
@@ -127,17 +253,14 @@ def take_snapshot(use_flash: bool = False) -> None:
                 "curl", "-s", "-X", "POST", f"{BASE_URL}/sendPhoto",
                 "-F", f"chat_id={ALLOWED_CHAT}",
                 "-F", f"photo=@{snap_path}",
-                "-F", f"caption={label} {now_str}",
+                "-F", f"caption={caption}",
                 "-F", f"reply_markup={json.dumps(main_menu())}",
             ],
             stdout=subprocess.DEVNULL,
         )
         os.remove(snap_path)
     else:
-        send_message(
-            f"⚠️ Não consegui capturar o frame do stream na porta {STREAM_PORT}.",
-            main_menu(),
-        )
+        send_message(T["snap_err"].format(port=STREAM_PORT), main_menu())
 
 
 def get_camera_status() -> None:
@@ -150,22 +273,23 @@ def get_camera_status() -> None:
             events = [line.strip() for line in f if line.strip()]
     else:
         events = []
-    mov_hoje = len(events)
-    ultimo_mov = events[-1] if events else "Nenhum hoje"
 
-    fotos_hoje = subprocess.getoutput(
+    movs = len(events)
+    last_mov = events[-1] if events else T["none_today"]
+
+    photos_today = subprocess.getoutput(
         f"find {CAM_DIR} -path '*{date_str}*' -name '*.jpg' -type f | wc -l"
     ).strip()
-    fotos_total = subprocess.getoutput(
+    photos_total = subprocess.getoutput(
         f"find {CAM_DIR} -name '*.jpg' -type f | wc -l"
     ).strip()
-    espaco_fotos = subprocess.getoutput(
+    disk_used = subprocess.getoutput(
         f"du -sh {CAM_DIR} 2>/dev/null | cut -f1"
     ).strip() or "0"
 
     docker_mem = subprocess.getoutput(
         f"docker stats {CONTAINER_NAME} --no-stream --format '{{{{.MemUsage}}}} ({{{{.MemPerc}}}})' 2>/dev/null"
-    ).strip() or "N/D"
+    ).strip() or "N/A"
 
     meminfo = {}
     with open("/proc/meminfo") as f:
@@ -178,20 +302,23 @@ def get_camera_status() -> None:
 
     armed = not os.path.exists(os.path.join(STATE_DIR, "disarmed"))
     mute_file = os.path.join(STATE_DIR, "mute_until")
-    status_vig = "🛡️ Armado (Fora de Casa)" if armed else "🏠 Desarmado (Em Casa)"
+    mode = T["st_armed"] if armed else T["st_disarmed"]
     if armed and os.path.exists(mute_file):
         rem_m = int((int(open(mute_file).read().strip() or 0) - time.time()) / 60)
         if rem_m > 0:
-            status_vig = f"🔕 Pausado ({rem_m} min restantes)"
+            mode = T["st_muted"].format(mins=rem_m)
 
-    msg = (
-        f"📈 <b>Status da Câmera & Memória</b>\n\n"
-        f"🎥 <b>Modo:</b> {status_vig}\n"
-        f"🚨 <b>Movimentos hoje:</b> {mov_hoje} (último: {ultimo_mov})\n"
-        f"📸 <b>Fotos tiradas hoje:</b> {fotos_hoje}\n"
-        f"🗂️ <b>Total de fotos salvas:</b> {fotos_total} ({espaco_fotos})\n\n"
-        f"🧠 <b>RAM do MotionEye:</b> {docker_mem}\n"
-        f"💻 <b>RAM Total do Servidor:</b> {used_gb:.1f} GB / {total_gb:.1f} GB ({ram_pct:.0f}%)"
+    msg = T["status_msg"].format(
+        mode=mode,
+        movs=movs,
+        last=last_mov,
+        photos_today=photos_today,
+        photos_total=photos_total,
+        disk_used=disk_used,
+        docker_mem=docker_mem,
+        used_gb=used_gb,
+        total_gb=total_gb,
+        ram_pct=ram_pct,
     )
     send_message(msg, main_menu())
 
@@ -207,28 +334,28 @@ def get_daily_summary() -> None:
         events = []
 
     count = len(events)
-    fotos_hoje = subprocess.getoutput(
+    photos_today = subprocess.getoutput(
         f"find {CAM_DIR} -path '*{date_str}*' -name '*.jpg' -type f | wc -l"
     ).strip()
-    espaco_fotos = subprocess.getoutput(
+    disk_used = subprocess.getoutput(
         f"du -sh {CAM_DIR} 2>/dev/null | cut -f1"
     ).strip() or "0"
 
     if count == 0:
-        detail = "• Nenhum movimento detectado hoje."
+        detail = T["sum_none"]
     else:
-        ultimos = ", ".join(events[-5:])
-        detail = (
-            f"• <b>Movimentos detectados:</b> {count}\n"
-            f"• <b>Primeiro:</b> {events[0]} | <b>Último:</b> {events[-1]}\n"
-            f"• <b>Últimos horários:</b> {ultimos}"
+        detail = T["sum_detail"].format(
+            count=count,
+            first=events[0],
+            last=events[-1],
+            recent=", ".join(events[-5:]),
         )
 
-    msg = (
-        f"📊 <b>Resumo Diário ({now_local.strftime('%d/%m/%Y')})</b>\n\n"
-        f"{detail}\n"
-        f"• <b>Fotos tiradas hoje:</b> {fotos_hoje}\n"
-        f"• <b>Espaço total ocupado:</b> {espaco_fotos}"
+    msg = T["sum_msg"].format(
+        date=now_local.strftime(T["date_fmt"]),
+        detail=detail,
+        photos_today=photos_today,
+        disk_used=disk_used,
     )
     send_message(msg, main_menu())
 
@@ -239,47 +366,35 @@ def handle_action(action: str) -> None:
 
     if action in ("/flash", "flash"):
         take_snapshot(use_flash=True)
-    elif action in ("/luz_on", "/ligar", "light_on"):
+    elif action in ("/luz_on", "/ligar", "/light_on", "light_on"):
         control_light(True)
-    elif action in ("/luz_off", "/apagar", "light_off"):
+    elif action in ("/luz_off", "/apagar", "/light_off", "light_off"):
         control_light(False)
     elif action in ("/foto", "/snap", "snap"):
         take_snapshot(use_flash=False)
     elif action in ("/status", "status"):
         get_camera_status()
-    elif action in ("/resumo", "summary"):
+    elif action in ("/resumo", "/summary", "summary"):
         get_daily_summary()
-    elif action in ("/pausar", "mute15"):
+    elif action in ("/pausar", "/mute", "mute15"):
         until = int(time.time()) + 900
         with open(mute_file, "w") as f:
             f.write(str(until))
         wake_str = datetime.fromtimestamp(until, TZ_LOCAL).strftime("%H:%M")
-        send_message(f"🔕 Alertas pausados por 15 minutos (retornam às <b>{wake_str}</b>).", main_menu())
-    elif action in ("/desarmar", "/casa", "disarm"):
+        send_message(T["muted_msg"].format(wake=wake_str), main_menu())
+    elif action in ("/desarmar", "/casa", "/disarm", "/home", "disarm"):
         open(disarm_file, "w").close()
         if os.path.exists(mute_file):
             os.remove(mute_file)
-        send_message("🏠 <b>Modo Em Casa ativado.</b> Alertas suspensos até você armar novamente.", main_menu())
-    elif action in ("/armar", "/fora", "arm"):
+        send_message(T["disarmed_msg"], main_menu())
+    elif action in ("/armar", "/fora", "/arm", "/away", "arm"):
         if os.path.exists(disarm_file):
             os.remove(disarm_file)
         if os.path.exists(mute_file):
             os.remove(mute_file)
-        send_message("🛡️ <b>Modo Fora de Casa ativado!</b> Vigilância ligada.", main_menu())
+        send_message(T["armed_msg"], main_menu())
     else:
-        send_message(
-            "🤖 <b>Painel da Câmera & Luz — Comandos:</b>\n\n"
-            "💡📸 /flash — Acender luz, tirar foto e apagar\n"
-            "💡 /luz_on — Ligar luz inteligente\n"
-            "🌑 /luz_off — Apagar luz inteligente\n"
-            "📸 /foto — Tirar foto ao vivo agora\n"
-            "🔕 /pausar — Pausar alertas por 15 min\n"
-            "🏠 /desarmar — Ativar Modo Em Casa\n"
-            "🛡️ /armar — Ativar Modo Fora de Casa\n"
-            "📊 /resumo — Ver resumo de hoje\n"
-            "📈 /status — Ver movimentos, fotos e RAM",
-            main_menu(),
-        )
+        send_message(T["help_msg"], main_menu())
 
 
 def run() -> None:
