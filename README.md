@@ -1,7 +1,8 @@
 <div align="center">
 
 # 📹🤖 Lookout
-![Status](https://img.shields.io/badge/Status-Em_Desenvolvimento-yellow?style=for-the-badge)
+> [!WARNING]
+> **Work in Progress:** This project is currently under active development. Some features are still being implemented and the codebase may undergo frequent changes.
 
 **Self-hosted surveillance, server telemetry & smart lighting automation bot for Telegram**  
 *Bot de vigilância residencial, telemetria de servidor e automação IoT para Telegram*
