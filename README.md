@@ -1,6 +1,7 @@
 <div align="center">
 
 # 📹🤖 Lookout
+![Status](https://img.shields.io/badge/Status-Em_Desenvolvimento-yellow?style=for-the-badge)
 
 **Self-hosted surveillance, server telemetry & smart lighting automation bot for Telegram**  
 *Bot de vigilância residencial, telemetria de servidor e automação IoT para Telegram*
