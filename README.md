@@ -1,4 +1,4 @@
-# 📹🤖 Lookout
+**# 📹🤖 Lookout
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)
 ![TrueNAS SCALE](https://img.shields.io/badge/TrueNAS-SCALE-0095D5?logo=truenas&logoColor=white)
@@ -129,3 +129,4 @@ Para manter tudo rodando automaticamente após reinicializações e evitar lotar
 * **Botão "Tirar foto agora" não envia imagem:** Verifique no arquivo `camera-1.conf` do MotionEye qual é a `stream_port` ativa (`grep stream_port /mnt/Storage/Apps/motioneye/config/camera-1.conf`) e garanta que o **Video Streaming** esteja ativado na interface do MotionEye.
 * **Bot não responde aos comandos:** Confirme se o processo está ativo com `pgrep -af lookout.py` e se o `ALLOWED_CHAT` corresponde exatamente ao ID numérico da sua conta do Telegram.
 * **Foto do modo Flash sai escura:** Aumente o `time.sleep(2.5)` na função `take_snapshot` do `lookout.py` para `3.5`, dando mais tempo para a lâmpada acender e a webcam recalibrar a exposição.
+**
